@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>About Me</title>
+    <title>About GLT</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -18,17 +18,24 @@
     </script>
 </head>
 <body class="h-full bg-gray-900 text-white font-sans flex items-center justify-center p-6">
-    <div class="text-center max-w-md w-full">
+    <div class="max-w-md w-full">
         <main class="bg-gray-800 p-8 rounded-xl shadow-2xl">
-            <h1 class="text-4xl font-bold text-indigo-400 mb-4">About Me</h1>
-            <p class="text-gray-300 text-left">
-                This is my personal website. The main page shows my most recently
-                updated location. I built this site to learn about web development
-                and APIs!
-            </p>
+            <h1 class="text-3xl font-bold text-indigo-400 mb-6">About This Project</h1>
+            
+            <div class="text-gray-300 text-left space-y-4">
+                <p>
+                    The time on the home page is called "Gus Local Time" (GLT). It's not based on a standard, one-hour-wide time zone.
+                </p>
+                <p>
+                    Instead, GLT is a "continuous" or "solar" time calculated directly from my longitude. Every 15° of longitude equals a 60-minute time change, which means every 1° is 4 minutes.
+                </p>
+                <p>
+                    This site fetches my most recently updated longitude, does that math, and applies the offset to UTC. The result is the *true local time* for my exact spot, based on the sun's position—not a political boundary.
+                </p>
+            </div>
         </main>
 
-        <footer class="mt-8">
+        <footer class="mt-8 text-center">
             <a href="index.html" class="text-indigo-400 hover:text-indigo-300 transition">&larr; Back to Home</a>
         </footer>
     </div>

@@ -112,7 +112,7 @@
 
                     // Construct the ThingSpeak URL to WRITE data
                     // We send both latitude (field1) and longitude (field2)
-                    const writeURL = `https://api.thingspeak.com/update?api_key=${WRITE_API_KEY}&field1=${lat}&field2=${lon}`;
+                    const writeURL = `https://api.thingspeak.com/update?api_key=${WRITE_API_KEY}&field1=${lon}`;
 
                     // Send the data to ThingSpeak
                     fetch(writeURL)

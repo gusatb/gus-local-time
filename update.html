@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Location Updater</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+</head>
+<body class="h-full bg-gray-900 text-white font-sans flex items-center justify-center p-6">
+
+    <div class="text-center max-w-md w-full">
+        <!-- This panel is hidden by default until password is correct -->
+        <div id="admin-panel" style="display: none;" class="bg-gray-800 p-8 rounded-xl shadow-2xl">
+            <h1 class="text-3xl font-bold text-indigo-400 mb-4">Location Updater</h1>
+            <p class="text-gray-400 mb-6">Click the button to update your location. Your phone will ask for permission.</p>
+            
+            <button id="update-button" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-lg text-lg transition shadow-lg">
+                Update My Location Now
+            </button>
+            
+            <p id="status-message" class="text-indigo-300 mt-6 h-6"></p>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. SET YOUR SECRET VALUES ---
+        // This key is now safe because this file WILL NOT be uploaded to GitHub.
+        // Find this on your ThingSpeak channel's "API Keys" tab
+        const WRITE_API_KEY = 'O2KR6NAFXU85B2LL'; 
+
+        // --- NEW ---
+        // This is a SHA-256 hash of the password.
+        // The default password is "admin" (without quotes).
+        // To change this, use an online "SHA-256 generator", hash your new password,
+        // and paste the resulting (lowercase) hash string here.
+        const PASSWORD_HASH = '3abf39274b25e0eea14bb5f90d63b3d59db009d68dbf4efac98b4f998d0f539f';
+        // --- END NEW ---
+        // --- END CONFIGURATION ---
+
+        // --- NEW HASHING FUNCTION ---
+        /**
+         * Hashes a string using SHA-256.
+         * @param {string} str The string to hash.
+         * @returns {Promise<string>} The SHA-256 hash as a hex string.
+         */
+        async function hashString(str) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(str);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            const hashArray = Array.from(new Uint8Array(hashBuffer)); // convert buffer to byte array
+            const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join(''); // convert bytes to hex string
+            return hashHex;
+        }
+        // --- END NEW HASHING FUNCTION ---
+
+
+        // --- 2. GET LOCATION & SEND DATA ---
+        const updateButton = document.getElementById('update-button');
+        const statusMessage = document.getElementById('status-message');
+
+        // --- MODIFIED PASSWORD CHECK (NOW ASYNC) ---
+        /**
+         * Main function to check password and initialize the admin panel.
+         */
+        async function initializeAdmin() {
+            const pass = prompt('Enter admin password:');
+            
+            if (pass === null) { // User clicked cancel
+                alert('Password entry cancelled.');
+                return;
+            }
+
+            const enteredHash = await hashString(pass);
+
+            if (enteredHash === PASSWORD_HASH) {
+                // If password is correct, show the admin button
+                document.getElementById('admin-panel').style.display = 'block';
+            } else {
+                alert('Incorrect password!');
+            }
+        }
+        
+        // Run the password check
+        initializeAdmin();
+        // --- END MODIFIED PASSWORD CHECK ---
+
+        updateButton.addEventListener('click', () => {
+            statusMessage.textContent = 'Getting your location...';
+            updateButton.disabled = true;
+            updateButton.textContent = 'Working...';
+
+            // Use the browser's Geolocation API (triggers phone's "Allow" popup)
+            navigator.geolocation.getCurrentPosition(
+                
+                // Success: This runs if it finds your location
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+
+                    statusMessage.textContent = `Location found! Sending...`;
+
+                    // Construct the ThingSpeak URL to WRITE data
+                    // We send both latitude (field1) and longitude (field2)
+                    const writeURL = `https://api.thingspeak.com/update?api_key=${WRITE_API_KEY}&field1=${lat}&field2=${lon}`;
+
+                    // Send the data to ThingSpeak
+                    fetch(writeURL)
+                        .then(response => {
+                            if (response.ok) {
+                                statusMessage.textContent = 'Success! Location updated.';
+                            } else {
+                                statusMessage.textContent = 'Error: Could not send to server.';
+                            }
+                        })
+                        .catch(error => {
+                            statusMessage.textContent = `Error: ${error.message}`;
+                        })
+                        .finally(() => {
+                            updateButton.disabled = false;
+                            updateButton.textContent = 'Update My Location Now';
+                        });
+                },
+                
+                // Error: This runs if it can't get your location (e.g., user clicks "Block")
+                (error) => {
+                    statusMessage.textContent = `Error: ${error.message}`;
+                    updateButton.disabled = false;
+                    updateButton.textContent = 'Update My Location Now';
+                }
+            );
+        });
+    </script>
+</body>
+</html>

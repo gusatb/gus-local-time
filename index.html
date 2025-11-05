@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Location</title>
+    <title>Gus Local Time (GLT)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -18,38 +18,97 @@
     </script>
 </head>
 <body class="h-full bg-gray-900 text-white font-sans flex items-center justify-center p-6">
-    <div class="text-center max-w-md w-full">
-        <header class="mb-8">
-            <h1 class="text-4xl font-bold text-indigo-400 mb-2">My Current Location</h1>
-            <p class="text-lg text-gray-400">This page shows the last longitude I've pushed from my phone.</p>
+    <div class.="text-center max-w-md w-full">
+        <header class="mb-8 text-center">
+            <h1 class="text-4xl font-bold text-indigo-400 mb-2">Gus Local Time (GLT)</h1>
+            <p class="text-lg text-gray-400">My "continuous" time zone based on local solar time.</p>
         </header>
 
         <main class="bg-gray-800 p-8 rounded-xl shadow-2xl">
-            <h2 class="text-sm font-medium text-gray-400 uppercase tracking-wider">Longitude</h2>
-            <div id="longitude-display" class="text-6xl font-extrabold text-white my-4">
-                Loading...
+            <h2 class="text-sm font-medium text-gray-400 uppercase tracking-wider text-center">Current GLT</h2>
+            
+            <!-- This is where the live-updating clock will appear -->
+            <div id="glt-display" class="text-6xl font-extrabold text-white my-4 text-center">
+                --:--:-- --
             </div>
-            <p class="text-gray-500">Last update: <span id="last-update">...</span></p>
+            
+            <!-- This will show the data used for the calculation -->
+            <div class="text-center text-gray-500 border-t border-gray-700 pt-4 mt-6">
+                <p id="longitude-info">Loading longitude...</p>
+                <p id="last-update">...</p>
+            </div>
         </main>
 
-        <footer class="mt-8">
+        <footer class="mt-8 text-center">
             <a href="about.html" class="text-indigo-400 hover:text-indigo-300 transition">About Me &rarr;</a>
         </footer>
     </div>
 
     <script>
         // --- 1. CONFIGURE THIS ---
-        // Replace '0000000' with your ThingSpeak Channel ID
+        // Replace '0000000' with your ThingSpeak Channel ID (same as before)
         const CHANNEL_ID = '3149199'; 
         // --- END CONFIGURATION ---
 
-        const longitudeElement = document.getElementById('longitude-display');
+        const gltDisplayElement = document.getElementById('glt-display');
+        const longitudeInfoElement = document.getElementById('longitude-info');
         const lastUpdateElement = document.getElementById('last-update');
         const fieldNumber = 1; // Field 1 is for Longitude
 
+        // This global variable will store our time offset in minutes
+        let gltOffsetTotalMinutes = 0;
+        let isLongitudeLoaded = false;
+
+        /**
+         * This function runs every second to update the clock display.
+         * It uses the gltOffsetTotalMinutes calculated by fetchLongitude().
+         */
+        function updateGLT() {
+            if (!isLongitudeLoaded) {
+                // Don't try to calculate time until we have a longitude
+                return;
+            }
+
+            // 1. Get the current UTC time components
+            const now = new Date();
+            const utcHours = now.getUTCHours();
+            const utcMinutes = now.getUTCMinutes();
+            const utcSeconds = now.getUTCSeconds();
+            
+            // 2. Get total UTC minutes into the day
+            const totalUtcMinutes = (utcHours * 60) + utcMinutes;
+            
+            // 3. Add our longitude offset
+            let gltTotalMinutes = totalUtcMinutes + gltOffsetTotalMinutes;
+            
+            // 4. Handle day rollover (e.g., if it's 00:30 UTC and offset is -60)
+            // We use modulo to keep it within a 1440-minute day
+            const minutesInDay = 24 * 60;
+            // Ensure the result is positive before modulo
+            gltTotalMinutes = ((gltTotalMinutes % minutesInDay) + minutesInDay) % minutesInDay;
+
+            // 5. Convert GLT minutes back to hours and minutes
+            let gltHours = Math.floor(gltTotalMinutes / 60);
+            let gltMinutes = Math.floor(gltTotalMinutes % 60);
+            let gltSeconds = utcSeconds; // Seconds will be the same as UTC
+
+            // 6. Format for 12-hour AM/PM display
+            const ampm = gltHours >= 12 ? 'PM' : 'AM';
+            gltHours = gltHours % 12;
+            gltHours = gltHours ? gltHours : 12; // the hour '0' should be '12'
+            
+            const gltString = `${gltHours.toString().padStart(2, '0')}:${gltMinutes.toString().padStart(2, '0')}:${gltSeconds.toString().padStart(2, '0')} ${ampm}`;
+
+            // 7. Update the display
+            gltDisplayElement.textContent = gltString;
+        }
+
+        /**
+         * This function fetches the longitude from ThingSpeak on load
+         * and every 5 minutes.
+         */
         async function fetchLongitude() {
             try {
-                // This URL fetches the most recent data from your ThingSpeak channel's field 2 (Longitude)
                 const response = await fetch(`https://api.thingspeak.com/channels/${CHANNEL_ID}/fields/${fieldNumber}/last.json`);
                 
                 if (!response.ok) {
@@ -59,28 +118,45 @@
                 const data = await response.json();
 
                 if (data && data[`field${fieldNumber}`]) {
-                    const longitude = parseFloat(data[`field${fieldNumber}`]).toFixed(6);
+                    const longitude = parseFloat(data[`field${fieldNumber}`]);
                     const timestamp = new Date(data.created_at).toLocaleString();
 
-                    longitudeElement.textContent = longitude;
-                    lastUpdateElement.textContent = timestamp;
+                    // --- THIS IS THE KEY ---
+                    // Calculate the offset in minutes (Longitude * 4)
+                    gltOffsetTotalMinutes = longitude * 4;
+                    isLongitudeLoaded = true; // All clear to start the clock!
+                    // --- END ---
+
+                    // Update the info text
+                    longitudeInfoElement.textContent = `Based on longitude: ${longitude.toFixed(4)}°`;
+                    lastUpdateElement.textContent = `Location last updated: ${timestamp}`;
+                    
+                    // Run the clock update immediately
+                    updateGLT();
+
                 } else {
-                    longitudeElement.textContent = 'N/A';
-                    lastUpdateElement.textContent = 'No data';
+                    gltDisplayElement.textContent = 'N/A';
+                    longitudeInfoElement.textContent = 'No location data found in channel.';
                 }
 
             } catch (error) {
                 console.error("Error fetching location:", error);
-                longitudeElement.textContent = 'Error';
-                lastUpdateElement.textContent = 'Could not load data';
+                gltDisplayElement.textContent = 'Error';
+                longitudeInfoElement.textContent = 'Could not load location data.';
             }
         }
 
-        // Run the function when the page loads
-        fetchLongitude();
+        // --- START THE TIMERS ---
 
-        // Optional: Refresh the longitude every 5 minutes (300000 milliseconds)
-        setInterval(fetchLongitude, 300000);
+        // 1. Fetch the longitude when the page loads
+        fetchLongitude();
+        
+        // 2. Refresh the longitude from ThingSpeak every 5 minutes
+        setInterval(fetchLongitude, 300000); 
+        
+        // 3. Update the GLT clock every second
+        setInterval(updateGLT, 1000); 
+
     </script>
 </body>
 </html>
